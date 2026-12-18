@@ -1,0 +1,40 @@
+name: Build macOS App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip3 install fastapi uvicorn pywebview pyinstaller pandas numpy scikit-learn openpyxl
+
+      - name: Build macOS app and DMG
+        run: |
+          chmod +x build_mac.sh installer/restore_backup_mac.sh
+          ./build_mac.sh
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StabiliserLab-macOS
+          path: dist/StabiliserLab-1.0.0.dmg
+          if-no-files-found: error
