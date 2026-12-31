@@ -7,7 +7,7 @@
 #define MyAppExeName "StabiliserLab.exe"
 
 [Setup]
-AppId={8D6B9E12-4F2A-4D7A-9E63-6A2F1D5F4B10}
+AppId={{8D6B9E12-4F2A-4D7A-9E63-6A2F1D5F4B10}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}

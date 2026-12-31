@@ -13,15 +13,16 @@ cd "$ROOT"
 python3 -m PyInstaller --noconfirm --onedir --windowed --name StabiliserLab \
   --osx-bundle-identifier "com.stabiliserlab.app" \
   --add-data "frontend/dist:dist" \
-  --add-data "pipeline/data:pipeline/data" \
-  --add-data "pipeline/notebooks:pipeline/notebooks" \
-  --hidden-import "04_recipe_engine" \
-  --hidden-import "mass_balance_synthesis" \
+  --add-data "stabiliser_training_data.csv:." \
+  --add-data "materials.csv:." \
+  --hidden-import "stabiliser_engine" \
   --hidden-import "sklearn.ensemble" \
   --hidden-import "sklearn.gaussian_process" \
+  --hidden-import "sklearn.neighbors" \
+  --hidden-import "sklearn.linear_model" \
+  --hidden-import "sklearn.dummy" \
   --hidden-import "sklearn.pipeline" \
   --hidden-import "sklearn.preprocessing" \
-  --hidden-import "openpyxl" \
   desktop.py
 
 if command -v hdiutil >/dev/null 2>&1; then

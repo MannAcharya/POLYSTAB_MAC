@@ -73,16 +73,23 @@ def _models(n_feat):
 class Forward:
     """ensemble forward model: recipe features -> CRT (mean of 3 models, spread = disagreement)."""
 
-    def __init__(self, n_feat):
+    def __init__(self, n_feat, log_target=False):
         self.n_feat = n_feat
+        self.log_target = log_target
 
     def fit(self, X, y):
-        self.m = {k: v.fit(X, y) for k, v in _models(self.n_feat).items()}
+        yt = np.log(np.clip(y, 1e-3, None)) if self.log_target else y
+        self.m = {k: v.fit(X, yt) for k, v in _models(self.n_feat).items()}
         return self
 
     def predict(self, X):
         P = np.column_stack([np.ravel(m.predict(X)) for m in self.m.values()])
+        if self.log_target:
+            P = np.exp(np.clip(P, -5.0, 7.0))
         return P.mean(axis=1), P.std(axis=1)
+
+
+RESTRICTED_SYN_COLS = ("CaStearate_Premium", "Z_1250", "Ceto_Stearyl_Alcohol", "C8_Hydrotalcite", "ZnO_WhiteSeal")
 
 
 class RecipeEngine:
@@ -109,13 +116,14 @@ class RecipeEngine:
         lab = self.real["CRT"].notna().values & ~self.is_cable
         self.Xtr = self.real.loc[lab, self.feats].values.astype(float)
         self.ytr = self.real.loc[lab, "CRT"].values.astype(float)
-        self.model = Forward(len(self.feats)).fit(self.Xtr, self.ytr)
+        self.log_target = family == "cazn"
+        self.model = Forward(len(self.feats), log_target=self.log_target).fit(self.Xtr, self.ytr)
 
         # honest error of the forward model (leave-one-out on the real recipes)
         pred = np.zeros(len(self.ytr))
         for i in range(len(self.ytr)):
             tr = np.arange(len(self.ytr)) != i
-            pred[i] = Forward(len(self.feats)).fit(self.Xtr[tr], self.ytr[tr]).predict(self.Xtr[i:i + 1])[0][0]
+            pred[i] = Forward(len(self.feats), log_target=self.log_target).fit(self.Xtr[tr], self.ytr[tr]).predict(self.Xtr[i:i + 1])[0][0]
         self.cv_mae = float(np.mean(np.abs(pred - self.ytr)))
         self.cv_r2 = float(1 - np.sum((pred - self.ytr) ** 2) / np.sum((self.ytr - self.ytr.mean()) ** 2))
 
@@ -195,6 +203,12 @@ class RecipeEngine:
         pool = pool[self._ok(pool, self._bounds(constraints))].copy()
         if pool.empty:
             return [], note + "no synthetic recipe satisfies the constraints."
+        clean_mask = np.ones(len(pool), bool)
+        for col in RESTRICTED_SYN_COLS:
+            if col in pool:
+                clean_mask &= (pool[col] <= 1e-6).values
+        if clean_mask.any():
+            pool = pool[clean_mask].copy()
         mu, spread = self.model.predict(pool[self.feats].values.astype(float))
         pool["Pred_CRT"] = mu
         pool["Unc"] = np.sqrt(self.cv_mae ** 2 + spread ** 2)
@@ -204,7 +218,11 @@ class RecipeEngine:
         keep = pool["Pred_CRT"].between(lo, hi) & (pool["NN_dist"] > self.near_clone) & (pool["NN_dist"] < self.far_limit)
         c = pool[keep].copy()
         if c.empty:
-            return [], note + "no new recipe predicted inside the target that stays close to known chemistry."
+            near = pool[(pool["NN_dist"] > self.near_clone) & (pool["NN_dist"] < self.far_limit * 1.5)].copy()
+            if near.empty:
+                return [], note + "no new recipe predicted inside the target that stays close to known chemistry."
+            c = near
+            note += f"no candidate landed strictly inside {lo:g}–{hi:g} min; showing closest predicted candidates. "
         centre = (lo + hi) / 2
         c["_d"] = (c["Pred_CRT"] - centre).abs()
         c = c.sort_values(["_d", "Cost_INR_per_kg"] if sort == "target" else ["Cost_INR_per_kg", "_d"])

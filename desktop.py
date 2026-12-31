@@ -42,12 +42,14 @@ def find_dist_dir(root: Path) -> Path:
     )
 
 
-def find_pipeline_dir(root: Path) -> Path:
-    """Locate pipeline/ directory in bundled or dev layouts."""
-    for candidate in (root / "pipeline", Path(__file__).resolve().parent / "pipeline"):
-        if (candidate / "notebooks" / "04_recipe_engine.py").is_file():
-            return candidate
-    raise FileNotFoundError("Pipeline directory not found.")
+def find_data_files(root: Path) -> tuple[Path, Path]:
+    """Locate stabiliser_training_data.csv and materials.csv in bundled or dev layouts."""
+    for candidate in (root, Path(__file__).resolve().parent):
+        data_csv = candidate / "stabiliser_training_data.csv"
+        mat_csv = candidate / "materials.csv"
+        if data_csv.is_file() and mat_csv.is_file():
+            return data_csv, mat_csv
+    raise FileNotFoundError("stabiliser_training_data.csv or materials.csv not found.")
 
 
 def app_data_dir() -> Path:
@@ -156,11 +158,119 @@ SEED_MODELS = [
     ("cable", "Ca-Zn cable", "LOW: ROUGH GUIDE ONLY", "bad", 6, "about 40 %", "not reliable", "20 Nov 2026"),
 ]
 
+MATERIAL_INFO: dict[str, dict[str, str]] = {
+    "TBLS": {"role": "Primary heat stabiliser", "form": "Powder"},
+    "TBLS_Captive": {"role": "Primary heat stabiliser", "form": "Powder"},
+    "Litharge_PbO": {"role": "Primary lead source / overbased salt", "form": "Powder"},
+    "DBLS": {"role": "Heat stabiliser & lubricant", "form": "Powder"},
+    "LeadStearate_Captive": {"role": "Secondary heat stabiliser & lubricant", "form": "Powder"},
+    "LeadStearate_NLS": {"role": "Secondary heat stabiliser & lubricant", "form": "Powder"},
+    "ZnStearate_Captive": {"role": "Primary Ca-Zn stabiliser & lubricant", "form": "Powder"},
+    "CaStearate_Captive": {"role": "Co-stabiliser & lubricant", "form": "Powder"},
+    "CaStearate_Premium": {"role": "Internal cost-opt co-stabiliser", "form": "Powder"},
+    "Stearic_Acid": {"role": "Internal/external lubricant", "form": "Liquid"},
+    "Stearic_Acid_Prills": {"role": "Internal/external lubricant", "form": "Prills"},
+    "PE_Wax_Captive": {"role": "External lubricant", "form": "Powder/Flakes"},
+    "PE_Wax_Imp_Powder": {"role": "External lubricant", "form": "Powder"},
+    "PE_Wax_Imp_Flakes": {"role": "External lubricant", "form": "Flakes"},
+    "PE_Wax_Haldia_MP22": {"role": "External lubricant", "form": "Powder"},
+    "PE_Wax_Haldia_300": {"role": "External lubricant", "form": "Powder"},
+    "PE_Wax_AC629": {"role": "Oxidised PE wax lubricant", "form": "Powder"},
+    "PE_Wax_AC6A": {"role": "Oxidised PE wax lubricant", "form": "Powder"},
+    "PE_Wax_AC316A": {"role": "Oxidised PE wax lubricant", "form": "Powder"},
+    "Paraffin_Wax": {"role": "External lubricant & fusion control", "form": "Solid/Flakes"},
+    "Mineral_Wax_FT108A": {"role": "External lubricant", "form": "Solid"},
+    "Sasol_Wax_H1": {"role": "Lubricant & fusion control", "form": "Powder/Prills"},
+    "HIWAX_4202": {"role": "Oxidised PE wax lubricant", "form": "Powder"},
+    "Palm_Oil": {"role": "Lubricant & surface finish", "form": "Solid/Flakes"},
+    "Castor_Oil": {"role": "Lubricant & dispersion aid", "form": "Flakes/Powder"},
+    "EG_Monostearate": {"role": "Lubricant & processing aid", "form": "Flakes/Powder"},
+    "GTS": {"role": "External lubricant", "form": "Powder/Flakes"},
+    "PETS": {"role": "External lubricant", "form": "Powder/Flakes"},
+    "Ceto_Stearyl_Alcohol": {"role": "Lubricant (not for standard use)", "form": "Flakes"},
+    "CaCO3": {"role": "Filler & cost optimisation", "form": "Powder"},
+    "CaCO3_Omya": {"role": "Filler & cost optimisation", "form": "Powder"},
+    "CaCO3_Plain": {"role": "Filler & cost optimisation", "form": "Powder"},
+    "Burgess": {"role": "Mineral filler (electrical insulation)", "form": "Powder"},
+    "Lime": {"role": "In-situ Ca-stearate / cable stabiliser", "form": "Powder"},
+    "CREDOX": {"role": "HCl scavenger & colour retention (Zeolite 4A)", "form": "Powder"},
+    "Alkamiser_P93": {"role": "HCl scavenger & thermal stability", "form": "Powder"},
+    "Alkamizer_1": {"role": "HCl scavenger & thermal stability", "form": "Powder"},
+    "Alkamizer_WP": {"role": "HCl scavenger & thermal stability", "form": "Powder"},
+    "Magcellor_1": {"role": "HCl scavenger & secondary stabiliser", "form": "Powder"},
+    "C8_Hydrotalcite": {"role": "Replace with Alkamizer P 93", "form": "Powder"},
+    "RA250": {"role": "Perchlorate heat-stability booster", "form": "Liquid/Solution"},
+    "Bisphenol_A": {"role": "Auxiliary antioxidant", "form": "Powder/Flakes"},
+    "Antioxidant_1010": {"role": "Primary phenolic antioxidant", "form": "Powder"},
+    "Antioxidant_1076": {"role": "Phenolic antioxidant", "form": "Powder"},
+    "TNPP": {"role": "Phosphite antioxidant & colour retention", "form": "Liquid"},
+    "Ca_AcetylAcetonate": {"role": "Initial colour & anti-Zn-burning", "form": "Powder"},
+    "DBM_83": {"role": "Initial colour & anti-Zn-burning", "form": "Powder"},
+    "SBM": {"role": "Initial colour & anti-Zn-burning", "form": "Powder"},
+    "THEIC": {"role": "Long-term stability & anti-Zn-burning", "form": "Powder"},
+    "Mono_Pentaerythritol": {"role": "Polyol co-stabiliser (long-term CRT)", "form": "Powder"},
+    "TiO2": {"role": "White pigment", "form": "Powder"},
+    "OB1": {"role": "Optical brightener", "form": "Powder"},
+    "Blue_Toner": {"role": "Tinting dye", "form": "Powder"},
+    "BT100_MB": {"role": "Gloss & tint masterbatch", "form": "Granules/Powder"},
+    "BT93_MB": {"role": "Gloss & tint masterbatch", "form": "Granules/Powder"},
+    "MP_100": {"role": "Co-stabiliser additive", "form": "Powder"},
+    "Z_1250": {"role": "Internal cost-opt Zn stearate", "form": "Powder"},
+    "ZnO_WhiteSeal": {"role": "In-situ Zn stearate precursor (flakes)", "form": "Powder"},
+    "Proc_Aid_K120PF": {"role": "Acrylic processing aid", "form": "Powder"},
+    "Surfix_II": {"role": "Lubricating intermediate", "form": "Liquid/Paste"},
+    "Tribasic lead sulphate": {"role": "Primary heat stabiliser", "form": "Powder"},
+    "Dibasic lead phosphite": {"role": "Primary heat stabiliser", "form": "Powder"},
+    "Calcium stearate": {"role": "Co-stabiliser & lubricant", "form": "Powder"},
+    "Zinc stearate": {"role": "Primary Ca-Zn stabiliser & lubricant", "form": "Powder"},
+    "Stearic acid": {"role": "Internal/external lubricant", "form": "Liquid/Prills"},
+    "PE wax": {"role": "External lubricant", "form": "Powder/Flakes"},
+    "Calcium carbonate": {"role": "Filler & cost optimisation", "form": "Powder"},
+}
+
+
+def build_justification(recipe: dict[str, Any], target: "DesignTarget") -> str:
+    """Build a plain-English chemistry and target justification for a recipe."""
+    ing: dict[str, float] = recipe.get("ingredients") or {}
+    top_ing = [k for k, _ in sorted(ing.items(), key=lambda kv: -kv[1])[:3]]
+    roles: list[str] = []
+    for k in ing:
+        if ing[k] <= 0:
+            continue
+        r = MATERIAL_INFO.get(k, {}).get("role", "")
+        if r and r not in roles:
+            roles.append(r)
+    crt = recipe.get("crt")
+    cost = recipe.get("baseCost")
+    parts: list[str] = []
+    if recipe.get("status") == "existing":
+        parts.append(
+            f"Lab-measured CRT {crt:.1f} min fits target {target.crtMin:g}–{target.crtMax:g} min for {recipe.get('application', target.application)}."
+            if crt is not None else f"Existing measured formulation for {recipe.get('application', target.application)}."
+        )
+    else:
+        closest = recipe.get("closest")
+        band = recipe.get("band", 0)
+        crt_txt = f"{crt:.1f} ± {band:g} min" if crt is not None else "target CRT"
+        parts.append(
+            f"Predicted CRT {crt_txt} targets {target.crtMin:g}–{target.crtMax:g} min"
+            + (f" and stays close to proven grade {closest}." if closest else ".")
+        )
+    if top_ing:
+        parts.append(f"Main components: {', '.join(top_ing)}.")
+    if roles:
+        parts.append(f"Functional balance covers {', '.join(roles[:3]).lower()}.")
+    if cost is not None:
+        parts.append(f"Estimated cost Rs {round(cost)}/kg (Ash {recipe.get('ash', 0):.1f}%).")
+    return " ".join(parts)
+
 
 class AppStore:
     def __init__(self, db_path: Path, backup_dir: Path, retention_days: int, logger: logging.Logger) -> None:
         self.db_path = db_path
         self.backup_dir = backup_dir
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
         self.retention_days = retention_days
         self.logger = logger
         self._lock = threading.Lock()
@@ -379,6 +489,7 @@ class AppStore:
             "audit": audit,
             "models": models,
             "labResults": lab_results,
+            "materialMeta": MATERIAL_INFO,
         }
 
     def authenticate(self, username: str, password: str) -> tuple[dict[str, Any] | None, str | None]:
@@ -664,25 +775,22 @@ class RetrainPayload(BaseModel):
 
 
 class EngineManager:
-    def __init__(self, pipeline_dir: Path, logger: logging.Logger) -> None:
-        self.pipeline_dir = pipeline_dir
+    def __init__(self, data_csv: Path, mat_csv: Path, logger: logging.Logger) -> None:
+        self.data_csv = data_csv
+        self.mat_csv = mat_csv
         self.logger = logger
         self._lock = threading.Lock()
-        self._engines: dict[str, Any] = {}
+        self._predictor: Any = None
 
-    def get(self, family_key: str) -> Any:
+    def get(self) -> Any:
         with self._lock:
-            if family_key not in self._engines:
-                notebooks_dir = str(self.pipeline_dir / "notebooks")
-                if notebooks_dir not in sys.path:
-                    sys.path.insert(0, notebooks_dir)
-                from importlib import import_module
+            if self._predictor is None:
+                from stabiliser_engine import StabiliserPredictor
 
-                self.logger.info("Initializing RecipeEngine(%s)...", family_key)
-                mod = import_module("04_recipe_engine")
-                self._engines[family_key] = mod.RecipeEngine(family_key, verbose=False)
-                self.logger.info("RecipeEngine(%s) ready.", family_key)
-            return self._engines[family_key]
+                self.logger.info("Training StabiliserPredictor from %s...", self.data_csv.name)
+                self._predictor = StabiliserPredictor(self.data_csv, self.mat_csv)
+                self.logger.info("StabiliserPredictor ready.")
+            return self._predictor
 
 
 def _parse_crt(val: Any) -> float | None:
@@ -707,10 +815,10 @@ def _lube_matches(ingredients: dict[str, float], lubricant: str) -> bool:
     return any(any(tok in k for tok in tokens) for k in keys)
 
 
-def create_app(dist_dir: Path, pipeline_dir: Path, store: AppStore, logger: logging.Logger) -> FastAPI:
+def create_app(dist_dir: Path, data_csv: Path, mat_csv: Path, store: AppStore, logger: logging.Logger) -> FastAPI:
     """Create FastAPI app serving API routes and built frontend assets."""
     app = FastAPI(title="StabiliserLab")
-    engines = EngineManager(pipeline_dir, logger)
+    engines = EngineManager(data_csv, mat_csv, logger)
 
     @app.get("/api/health")
     def health() -> dict[str, bool]:
@@ -800,79 +908,42 @@ def create_app(dist_dir: Path, pipeline_dir: Path, store: AppStore, logger: logg
 
     @app.post("/api/design")
     def run_design(t: DesignTarget) -> dict[str, Any]:
-        fam_key = "lead" if t.family == "Lead" else "cazn"
-        eng = engines.get(fam_key)
-
-        constraints: dict[str, tuple[Any, Any]] = {}
-        if t.ashMin is not None or t.ashMax is not None:
-            constraints["Ash_pct"] = (
-                t.ashMin if t.ashMin is not None else "-",
-                t.ashMax if t.ashMax is not None else "-",
-            )
-        if t.family == "Lead" and (t.pbMin is not None or t.pbMax is not None):
-            constraints["Pb_as_PbO_pct"] = (
-                t.pbMin if t.pbMin is not None else "-",
-                t.pbMax if t.pbMax is not None else "-",
-            )
-        if t.maxCost is not None:
-            constraints["Cost_INR_per_kg"] = ("-", t.maxCost)
-
-        res = eng.design(
-            crt_range=(t.crtMin, t.crtMax),
+        pred = engines.get()
+        res = pred.design(
+            system=t.family,
+            crt_min=t.crtMin,
+            crt_max=t.crtMax,
+            ash_min=t.ashMin,
+            ash_max=t.ashMax,
+            pb_min=t.pbMin if t.family == "Lead" else None,
+            pb_max=t.pbMax if t.family == "Lead" else None,
             application=t.application or None,
-            constraints=constraints,
-            n_new=8,
-            n_existing=10,
+            max_cost=t.maxCost,
+            n_new=5,
         )
 
         existing_out: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
-        for r in res.get("existing", []):
-            ing = r.get("recipe_kg_per_100", {})
-            if not _lube_matches(ing, t.lubricant):
+        for item in res.get("existing", []):
+            if not _lube_matches(item.get("ingredients", {}), t.lubricant):
                 continue
-            rid = str(r["product"])
-            seen_ids.add(rid)
-            existing_out.append(
-                {
-                    "id": rid,
-                    "status": "existing",
-                    "family": t.family,
-                    "application": r.get("application") or t.application,
-                    "crt": _parse_crt(r.get("CRT_measured")),
-                    "band": 0,
-                    "ash": float(r.get("Ash_pct", 0.0)),
-                    "pb": float(r.get("Pb_as_PbO_pct", 0.0)),
-                    "baseCost": float(r.get("cost_INR_per_kg", 0.0)),
-                    "ingredients": ing,
-                }
-            )
+            existing_out.append(item)
+            seen_ids.add(item["id"])
 
         for r in store.matching_existing(t):
             if r["id"] not in seen_ids and _lube_matches(r["ingredients"], t.lubricant):
+                r["justification"] = build_justification(r, t)
                 existing_out.append(r)
                 seen_ids.add(r["id"])
 
         generated_out: list[dict[str, Any]] = []
-        for r in res.get("new", []):
-            ing = r.get("recipe_kg_per_100", {})
-            if not _lube_matches(ing, t.lubricant):
+        for cand in res.get("generated", []):
+            if not _lube_matches(cand.get("ingredients", {}), t.lubricant):
                 continue
-            lo_b, hi_b = r.get("CRT_band", [r["CRT_predicted"], r["CRT_predicted"]])
-            band = round(max(0.0, (float(hi_b) - float(lo_b)) / 2.0), 1)
-            candidate = {
-                "status": "generated",
-                "family": t.family,
-                "application": t.application,
-                "crt": float(r["CRT_predicted"]),
-                "band": band,
-                "ash": float(r.get("Ash_pct", 0.0)),
-                "pb": float(r.get("Pb_as_PbO_pct", 0.0)),
-                "baseCost": float(r.get("cost_INR_per_kg", 0.0)),
-                "closest": str(r.get("closest_real_recipe", "")),
-                "ingredients": ing,
-            }
-            saved = store.upsert_generated(candidate)
+            saved = store.upsert_generated(cand)
+            saved["justification"] = cand.get("justification") or build_justification(saved, t)
+            if cand.get("outside_ranges"):
+                saved["outside_ranges"] = True
             if saved["status"] == "existing":
                 if saved["id"] not in seen_ids:
                     existing_out.append(saved)
@@ -880,7 +951,14 @@ def create_app(dist_dir: Path, pipeline_dir: Path, store: AppStore, logger: logg
             else:
                 generated_out.append(saved)
 
-        return {"existing": existing_out, "generated": generated_out, "note": res.get("note") or ""}
+        meta = {**MATERIAL_INFO, **pred.material_meta}
+        return {
+            "existing": existing_out,
+            "generated": generated_out,
+            "outside_ranges": bool(res.get("outside_ranges")),
+            "note": res.get("note") or "",
+            "materialMeta": meta,
+        }
 
     app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="static")
     return app
@@ -910,7 +988,7 @@ def main() -> None:
     try:
         root = resource_root()
         dist_dir = find_dist_dir(root)
-        pipeline_dir = find_pipeline_dir(root)
+        data_csv, mat_csv = find_data_files(root)
         store = AppStore(
             Path(cfg["data_dir"]) / "recipes.db",
             Path(cfg["backup_dir"]),
@@ -920,7 +998,7 @@ def main() -> None:
         port = free_port()
 
         config = uvicorn.Config(
-            create_app(dist_dir, pipeline_dir, store, logger),
+            create_app(dist_dir, data_csv, mat_csv, store, logger),
             host="127.0.0.1",
             port=port,
             log_level="warning",
